@@ -8,7 +8,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4?logo=windows" alt="Windows x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="GPL-3.0-only"></a>
-  <a href="https://github.com/pakoooka/Batterino/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0%20(pre--release)-00843D" alt="Batterino v0.1.0 pre-release"></a>
+  <a href="https://github.com/pakoooka/Batterino/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-00843D" alt="Batterino v0.1.0 release"></a>
 </p>
 
 <p align="center">
