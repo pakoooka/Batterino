@@ -40,14 +40,27 @@ Preserved copyright credits and notices are under [licenses/upstream-references]
 
 The available archived Rust snapshots already contain feature report `0x68` for the receiver link state and `0x49` for battery. The available build checkout has no Git commits and the snapshots supply no original citation or contemporaneous hardware trace.
 
-[HaloBattery issue 90](https://github.com/HeyOkay/HaloBattery/issues/90) independently identifies receiver `0ECB:2088` and collection `FF13:0001`. Its hardware observations concern a different, passive input-report path and do not verify either feature report ID. [Wireless Device Battery Monitor](https://git.krisgfx.com/krisgfx/Wireless-Device-Battery-Monitor) lists HIDV1 feature-report support for the Quantum 910 and credits the same two IDs for the related Quantum 810. This corroborates the protocol family and related-model report meanings. It does not establish how the values entered Batterino or independently verify the exact Quantum 910 replies.
+[HaloBattery issue 90](https://github.com/HeyOkay/HaloBattery/issues/90) independently identifies receiver `0ECB:2088` and collection `FF13:0001`. Its hardware observations concern a different, passive input-report path and do not verify either feature report ID. [Wireless Device Battery Monitor](https://git.krisgfx.com/krisgfx/Wireless-Device-Battery-Monitor) lists HIDV1 feature-report support for the Quantum 910 and credits the same two IDs for the related Quantum 810. This corroborates the protocol family and related-model report meanings. It does not establish how the values entered Batterino. See the direct receiver observation below for the exact Quantum 910 replies.
 
 The original source of the constants and the reader's independent origin remain unverified. No upstream implementation was imported during this review, and JBL support is unchanged.
+
+### Direct Quantum 910 receiver observation
+
+A read-only Windows HIDAPI probe used receiver `0ECB:2088`, usage `FF13:0001`. The headset was powered on. Three samples, two seconds apart, gave the same results.
+
+| Feature request | Reply length | Byte 0 | Byte 1 | Observed interpretation |
+| --- | ---: | --- | --- | --- |
+| `0x68` | 64 | `0x68` | `0x01` | The report returned 1 while the headset was connected. |
+| `0x49` | 64 | `0x49` | `0x14` | Batterino decoded byte 1 as 20%. |
+
+The existing reader returned link state 1 and battery level 20 on every sample. These were feature reads only. No output or SET_FEATURE reports were sent. An off-state response and accuracy across the battery range were not tested. The user reported that JBL QuantumENGINE displayed 20% during the comparison, matching Batterino at that point. This checks agreement with JBL software at one charge level.
+
+This observation independently verifies the two responses on this receiver. It does not identify who first discovered the IDs, trace their original inclusion in Batterino, or establish the original implementation's authorship.
 
 ### Remaining release checks
 
 - Review any future reintroduction of the proprietary Keychron or Lemokey query and omitted ID mappings against direct hardware observations or appropriately licensed sources.
-- A lookup match verifies model identification only. JBL report meanings are corroborated by public protocol documentation for a related headset; original implementation provenance remains unverified. A saved, sanitized Quantum 910 hardware trace or separately documented implementation would strengthen that record. No vendor driver code was identified in the current source snapshot.
+- A lookup match verifies model identification only. JBL report meanings are corroborated by public protocol documentation for a related headset; original implementation provenance remains unverified. The direct Quantum 910 hardware observation above confirms present report behavior and agreement with JBL software at one charge level; it does not establish historical authorship. No vendor driver code was identified in the current source snapshot.
 - Distribute applicable dependency notices and offer the matching Corresponding Source alongside any binaries. Review any added toolchain runtime DLLs before shipping them.
 
 ## Release review — 2026-12-26
