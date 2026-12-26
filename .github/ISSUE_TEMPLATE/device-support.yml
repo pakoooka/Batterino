@@ -1,0 +1,79 @@
+name: Device support request
+description: Request battery monitoring support for a device.
+title: '[Device]: '
+body:
+  - type: markdown
+    attributes:
+      value: Before submitting, search for existing issues. Remove personal identifiers, device serial numbers, Bluetooth
+        addresses, and home-directory paths from text, logs, and screenshots. Do not share passwords or tokens.
+  - type: input
+    id: batterino-version
+    attributes:
+      label: Batterino version
+      description: Which version are you using?
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      description: Include the version and build if known (run winver).
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: device-model
+    attributes:
+      label: Manufacturer and exact device model
+      description: Provide the name and model printed on the device or listed by its companion app.
+      placeholder: Razer DeathAdder V3 Pro
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection type
+      description: How does the affected device connect?
+      options:
+        - Bluetooth
+        - USB cable
+        - Wireless USB receiver (2.4 GHz)
+        - Other
+        - Not applicable / unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: detection
+    attributes:
+      label: Current behavior
+      description: What does Batterino currently show?
+      options:
+        - Device is not detected
+        - Device detected but battery is unavailable
+        - Battery percentage is incorrect
+        - Other / not tested
+    validations:
+      required: true
+  - type: textarea
+    id: battery-reference
+    attributes:
+      label: Battery reading reference
+      description: If available, state whether the official device app or Windows shows a battery percentage.
+    validations:
+      required: false
+  - type: input
+    id: usb-id
+    attributes:
+      label: USB vendor and product ID (optional)
+      description: If known, provide only VID and PID from Device Manager, not the full instance path or serial number.
+      placeholder: VID_XXXX & PID_YYYY
+    validations:
+      required: false
+  - type: textarea
+    id: additional-info
+    attributes:
+      label: Additional information
+      description: Optional screenshots or relevant diagnostic details, with personal information removed.
+    validations:
+      required: false

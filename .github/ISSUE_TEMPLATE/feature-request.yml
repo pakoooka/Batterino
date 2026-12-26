@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest a new feature or improvement to Batterino.
+title: '[Feature]: '
+body:
+  - type: markdown
+    attributes:
+      value: Before submitting, search for existing issues. Remove personal identifiers, device serial numbers, Bluetooth
+        addresses, and home-directory paths from text, logs, and screenshots. Do not share passwords or tokens.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to improve?
+      description: Describe the problem or use case.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed feature
+      description: Describe what you would like Batterino to do.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or examples
+      description: Describe any alternatives you have considered.
+    validations:
+      required: false
+  - type: textarea
+    id: additional-info
+    attributes:
+      label: Additional information
+      description: Optional screenshots or relevant diagnostic details, with personal information removed.
+    validations:
+      required: false

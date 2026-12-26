@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a crash, incorrect battery reading, or other problem.
+title: '[Bug]: '
+body:
+  - type: markdown
+    attributes:
+      value: Before submitting, search for existing issues. Remove personal identifiers, device serial numbers, Bluetooth
+        addresses, and home-directory paths from text, logs, and screenshots. Do not share passwords or tokens.
+  - type: input
+    id: batterino-version
+    attributes:
+      label: Batterino version
+      description: Which version are you using?
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      description: Include the version and build if known (run winver).
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: device-model
+    attributes:
+      label: Device model
+      description: Include the manufacturer and exact model. For unrelated bugs enter Not applicable.
+      placeholder: Lemokey G2
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection type
+      description: How does the affected device connect?
+      options:
+        - Bluetooth
+        - USB cable
+        - Wireless USB receiver (2.4 GHz)
+        - Other
+        - Not applicable / unknown
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the actual problem and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps needed to reproduce the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: additional-info
+    attributes:
+      label: Additional information
+      description: Optional screenshots or relevant diagnostic details, with personal information removed.
+    validations:
+      required: false
