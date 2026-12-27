@@ -8,11 +8,11 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4?logo=windows" alt="Windows x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="GPL-3.0-only"></a>
-  <a href="https://github.com/pakoooka/Batterino/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-00843D" alt="Batterino v0.1.0 release"></a>
+  <a href="https://github.com/PusztitoPako/Batterino/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-00843D" alt="Batterino v0.1.0 release"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/pakoooka/Batterino/releases"><img src="https://img.shields.io/badge/Download%20Batterino-Windows-00843D?style=for-the-badge" alt="Download Batterino for Windows"></a>
+  <a href="https://github.com/PusztitoPako/Batterino/releases"><img src="https://img.shields.io/badge/Download%20Batterino-Windows-00843D?style=for-the-badge" alt="Download Batterino for Windows"></a>
 </p>
 
 ## Screenshots
@@ -48,7 +48,7 @@ Batterino recognizes additional device names and hardware IDs for display. A rec
 
 ## Install
 
-1. Open [GitHub Releases](https://github.com/pakoooka/Batterino/releases) and download **BatterinoSetup.exe** from the release assets.
+1. Open [GitHub Releases](https://github.com/PusztitoPako/Batterino/releases) and download **BatterinoSetup.exe** from the release assets.
 2. Run the installer as your normal Windows user. It installs under **%LOCALAPPDATA%\Programs\Batterino**.
 3. Choose any shortcuts you want. **Start Batterino at login** is off by default for a fresh install.
 
@@ -86,7 +86,7 @@ The generator uses Rust and Cargo. Its PNG dependencies are separate from the ap
 
 ## Contributing
 
-Open an [issue](https://github.com/pakoooka/Batterino/issues) for a bug or device-support request. Include your Batterino version, Windows version, exact device model, and whether it connects over Bluetooth, USB, or a wireless receiver. Remove personal identifiers, device serial numbers, Bluetooth addresses, and home-directory paths from attachments.
+Open an [issue](https://github.com/PusztitoPako/Batterino/issues) for a bug or device-support request. Include your Batterino version, Windows version, exact device model, and whether it connects over Bluetooth, USB, or a wireless receiver. Remove personal identifiers, device serial numbers, Bluetooth addresses, and home-directory paths from attachments.
 
 For pull requests, describe the change, run the relevant tests, and say which devices or Windows versions you tested.
 
