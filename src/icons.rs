@@ -376,23 +376,42 @@ unsafe fn draw_shape(dc: HDC, kind: &str, x: i32, y: i32, size: i32, color: u32,
             stroke(&[(15, 31), (33, 31)]);
         }
         "controller" => {
-            // Original compact pad with faceted grips, offset sticks, and two action keys.
-            stroke(&[(2, 31), (5, 15), (11, 9), (37, 9), (43, 15), (46, 31),
-                (40, 37), (34, 32), (14, 32), (8, 37), (2, 31)]);
-            capsule(8, 15, 20, 27, 12);
-            capsule(23, 22, 32, 30, 8);
-            stroke(&[(34, 15), (38, 15)]);
-            stroke(&[(36, 21), (40, 21)]);
-            stroke(&[(22, 14), (26, 14)]);
+            curve(&[(18,12),(15,12),(15,9),(10,11),
+                (5,13),(4,21),(3,30),(2,36),(5,40),(10,38),
+                (13,37),(15,33),(18,29),(22,29),(26,29),(30,29),
+                (33,33),(35,37),(38,38),(43,40),(46,36),(45,30),
+                (44,21),(43,13),(38,11),(33,9),(33,12),(30,12),
+                (26,12),(22,12),(18,12)]);
+            let solid = CreateSolidBrush(color);
+            SelectObject(dc, GetStockObject(NULL_PEN));
+            SelectObject(dc, solid);
+            capsule(9,19,19,21,2);
+            capsule(13,15,15,25,2);
+            for (u,v) in [(33,16),(28,21),(38,21),(33,26)] {
+                let a = point((u-2,v-2));
+                let b = point((u+2,v+2));
+                Ellipse(dc, a.x, a.y, b.x+1, b.y+1);
+            }
+            SelectObject(dc, pen);
+            SelectObject(dc, brush);
+            DeleteObject(solid);
         }
         "earbuds" => {
-            // Original open case silhouette with two short, in-case buds.
-            capsule(4, 17, 44, 40, 11);
-            stroke(&[(7, 17), (7, 12), (12, 7), (36, 7), (41, 12), (41, 17)]);
-            stroke(&[(6, 28), (42, 28)]);
-            capsule(11, 15, 20, 24, 8);
-            capsule(28, 15, 37, 24, 8);
-            stroke(&[(21, 34), (27, 34)]);
+            let seam = CreatePen(PS_SOLID, (size / 32).max(1), color);
+            for side in [-1,1] {
+                let mirror = |(x,y): (i32,i32)| (24 + side * (x-24),y);
+                curve(&[(26,43),(26,36),(26,30),(26,24),
+                    (26,9),(30,4),(36,4),(40,4),(43,6),(45,9),
+                    (45,12),(45,14),(45,17),(42,21),(36,23),(32,20)].map(mirror));
+                curve(&[(34,17),(31,19),(31,22),(31,25),
+                    (31,31),(31,37),(31,43),(31,45),(26,45),(26,43)].map(mirror));
+                stroke(&[(32,9),(30,12)].map(mirror));
+                stroke(&[(40,12),(40,13)].map(mirror));
+                SelectObject(dc, seam);
+                stroke(&[(26,40),(31,40)].map(mirror));
+                SelectObject(dc, pen);
+            }
+            DeleteObject(seam);
         }
         "speaker" => {
             capsule(10,4,38,44,9);

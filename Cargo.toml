@@ -1,6 +1,6 @@
 [package]
 name="Batterino"
-version="0.1.0"
+version="0.1.1"
 license="GPL-3.0-only"
 edition="2021"
 default-run="Batterino"
@@ -17,7 +17,7 @@ installer=["windows-sys/Win32_System_Com","windows-sys/Win32_System_Threading","
 windows-sys={version="0.61",features=["Win32_Storage_Compression"]}
 [dependencies]
 hidapi={version="2.6",default-features=false,features=["windows-native"]}
-windows-sys={version="0.61",features=["Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_System_Registry","Win32_Devices_DeviceAndDriverInstallation","Win32_Devices_Properties","Win32_Devices_HumanInterfaceDevice","Win32_Storage_FileSystem","Win32_Security"]}
+windows-sys={version="0.61",features=["Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_System_Registry","Win32_Devices_Bluetooth","Win32_Devices_DeviceAndDriverInstallation","Win32_Devices_Properties","Win32_Devices_HumanInterfaceDevice","Win32_Storage_FileSystem","Win32_Security"]}
 [profile.release]
 codegen-units=1
 opt-level="s"

@@ -219,6 +219,11 @@ fn window_icons_follow_palette_and_recover_missing_handles() {
         let green = handles();
         update(h, 0xff3399, 0x181818);
         let purple = handles();
+        update(h, 0xff3399, 0xe9eff5);
+        let light = handles();
+        assert_ne!(light, purple);
+        update(h, 0xff3399, 0x181818);
+        let purple = handles();
         assert_eq!(window_icon(h, ICON_SMALL2), Some(purple[0]));
         assert_eq!(GetClassLongPtrW(h, GCLP_HICONSM), purple[0] as usize);
         assert_eq!(GetClassLongPtrW(h, GCLP_HICON), purple[1] as usize);

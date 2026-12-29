@@ -31,3 +31,16 @@ The project owner reports having tested the latest installer. No separate step-b
 ## Rust brand asset generator update
 
 The developer's local build report confirms successful app and installer builds after replacing the JavaScript asset generator. An independent comparison of the submitted image files against the prior snapshot confirmed identical decoded RGBA pixels for the README logo and all seven ICO sizes (16, 24, 32, 48, 64, 128 and 256 px). PNG compression and binary hashes changed. The new Rust generator and Windows builds were not re-executed in this repository review environment; no additional hardware or installer test results are claimed.
+
+## 0.1.1 release candidate verification
+
+The following Windows results were reported by the supplied release candidate build. The repository integration separately verified all three release-asset SHA-256 checksums and all 1,217 vendored file hashes; Windows builds, tests, and live hardware were not rerun here.
+
+
+- Windows app build passed. 42 automated tests passed and 2 live hardware tests were skipped.
+- Windows installer build passed. 17 automated tests passed, including embedded app equality.
+- The built app launched hidden and initialized preferences in an isolated profile. A visual dashboard startup check was not performed.
+- 1,217 vendored file hashes were verified.
+- Automated checks cover scroll targets and the Settings hitbox, cached battery removal and reconnect, and Win32 icon handles across palette changes.
+- Manual Bluetooth and USB hotplug, receiver radio loss, smoothness under a large live device list, and Explorer taskbar/tray appearance still need validation. Windows can only identify a receiver's peripheral as disconnected when a source exposes its link state. An unanswered battery request does not prove a disconnect.
+- The restored controller and earbud drawings are included per the project owner's confirmation of ownership or redistribution permission. See THIRD_PARTY.md.

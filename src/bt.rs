@@ -1,11 +1,12 @@
 use std::{
+    collections::HashMap,
     mem::size_of,
     ptr::{null, null_mut},
 };
 use windows_sys::{
     core::GUID,
     Win32::{
-        Devices::{DeviceAndDriverInstallation::*, Properties::*},
+        Devices::{Bluetooth::*, DeviceAndDriverInstallation::*, Properties::*},
         Foundation::DEVPROPKEY,
     },
 };
@@ -38,7 +39,7 @@ fn add_reading(readings: &mut Vec<Reading>, next: Reading) {
     // Bluetooth audio and HID services can expose the same physical battery.
     // Keep distinct peripherals even when they share a marketing name.
     if let Some(id) = next.container {
-        if let Some(prev) = readings.iter_mut().find(|r| r.container == Some(id) && r.level == next.level) {
+        if let Some(prev) = readings.iter_mut().find(|r| r.container == Some(id)) {
             let kind = prev.kind.or(next.kind);
             if next.rank < prev.rank { *prev = next; }
             prev.kind = kind;
@@ -50,18 +51,96 @@ fn add_reading(readings: &mut Vec<Reading>, next: Reading) {
 
 // Some headset drivers publish the level on a System-class service node.
 // Check every present device class, without opening any Bluetooth connection.
-pub fn scan() -> Vec<super::Reading> {
+#[derive(Default)]
+pub struct Scanner {
+    levels: HashMap<u32, u8>,
+}
+
+fn remember_level(levels: &mut HashMap<u32, u8>, id: u32, connected: bool, level: Option<u8>) -> Option<u8> {
+    if !connected {
+        levels.remove(&id);
+        return None;
+    }
+    if let Some(level) = level { levels.insert(id, level); }
+    levels.get(&id).copied()
+}
+
+pub unsafe fn classic_connections() -> HashMap<u64, bool> {
+    let params = BLUETOOTH_DEVICE_SEARCH_PARAMS {
+        dwSize: size_of::<BLUETOOTH_DEVICE_SEARCH_PARAMS>() as u32,
+        fReturnAuthenticated: 1, fReturnRemembered: 1, fReturnConnected: 1,
+        ..Default::default()
+    };
+    let mut device = BLUETOOTH_DEVICE_INFO {
+        dwSize: size_of::<BLUETOOTH_DEVICE_INFO>() as u32, ..Default::default()
+    };
+    let mut states = HashMap::new();
+    let search = BluetoothFindFirstDevice(&params, &mut device);
+    if !search.is_null() {
+        loop {
+            let connected = device.fConnected != 0;
+            states.entry(device.Address.Anonymous.ullLong).and_modify(|v| *v |= connected).or_insert(connected);
+            if BluetoothFindNextDevice(search, &mut device) == 0 { break; }
+        }
+        BluetoothFindDeviceClose(search);
+    }
+    states
+}
+
+fn classic_address(id: &str) -> Option<u64> {
+    let hex = id.strip_prefix(r"BTHENUM\DEV_")?.split('\\').next()?;
+    (hex.len() == 12).then(|| u64::from_str_radix(hex, 16).ok()).flatten()
+}
+
+pub unsafe fn connected(mut node: u32, classic: &HashMap<u64, bool>) -> bool {
+    loop {
+        let mut ty = 0;
+        let mut value = 0u8;
+        let mut size = 1u32;
+        if CM_Get_DevNode_PropertyW(node, &DEVPKEY_DeviceContainer_IsConnected, &mut ty, &mut value, &mut size, 0) == CR_SUCCESS
+            && ty == DEVPROP_TYPE_BOOLEAN && value == 0 {
+            return false;
+        }
+        let mut id = [0u16; 256];
+        if CM_Get_Device_IDW(node, id.as_mut_ptr(), id.len() as u32, 0) == CR_SUCCESS {
+            let end = id.iter().position(|&n| n == 0).unwrap_or(id.len());
+            let id = String::from_utf16_lossy(&id[..end]).to_ascii_uppercase();
+            if let Some(address) = classic_address(&id) {
+                if let Some(&state) = classic.get(&address) { return state; }
+            }
+        }
+        let mut parent = 0;
+        if CM_Get_Parent(&mut parent, node, 0) != CR_SUCCESS || parent == node { return true; }
+        node = parent;
+    }
+}
+
+#[test]
+fn disconnected_reading_cannot_reappear_from_cache() {
+    let mut readings = HashMap::new();
+    assert_eq!(remember_level(&mut readings, 1, true, Some(77)), Some(77));
+    assert_eq!(remember_level(&mut readings, 1, true, None), Some(77));
+    assert_eq!(remember_level(&mut readings, 1, false, Some(77)), None);
+    assert_eq!(remember_level(&mut readings, 1, true, None), None);
+    assert_eq!(remember_level(&mut readings, 1, true, Some(75)), Some(75));
+    assert_eq!(classic_address(r"BTHENUM\DEV_0123456789AB\instance"), Some(0x0123456789ab));
+    assert_eq!(classic_address(r"BTHLE\DEV_0123456789AB\instance"), None);
+}
+
+impl Scanner {
+pub fn scan(&mut self, classic: &HashMap<u64, bool>) -> Option<Vec<super::Reading>> {
     let mut readings = Vec::new();
     unsafe {
         let set =
             SetupDiGetClassDevsW(null(), null(), null_mut(), DIGCF_PRESENT | DIGCF_ALLCLASSES);
         if set == -1 {
-            return Vec::new();
+            return None;
         }
         let mut info = SP_DEVINFO_DATA {
             cbSize: size_of::<SP_DEVINFO_DATA>() as u32,
             ..Default::default()
         };
+        let mut present = std::collections::HashSet::new();
         for index in 0.. {
             if SetupDiEnumDeviceInfo(set, index, &mut info) == 0 {
                 break;
@@ -73,13 +152,10 @@ pub fn scan() -> Vec<super::Reading> {
                 if ok == 0 { return None; }
                 percentage(ty, value)
             });
-            let Some(level) = level else { continue; };
-            let mut connected = 0u8;
-            if SetupDiGetDevicePropertyW(set, &info, &DEVPKEY_DeviceContainer_IsConnected,
-                &mut ty, &mut connected, 1, null_mut(), 0) != 0
-                && ty == DEVPROP_TYPE_BOOLEAN && connected == 0 {
-                continue;
-            }
+            if level.is_none() && !self.levels.contains_key(&info.DevInst) { continue; }
+            let online = connected(info.DevInst, classic);
+            let Some(level) = remember_level(&mut self.levels, info.DevInst, online, level) else { continue; };
+            present.insert(info.DevInst);
             let mut id = [0u8; 16];
             let container = (SetupDiGetDevicePropertyW(set, &info, &DEVPKEY_Device_ContainerId,
                 &mut ty, id.as_mut_ptr(), 16, null_mut(), 0) != 0
@@ -127,10 +203,13 @@ pub fn scan() -> Vec<super::Reading> {
             });
             add_reading(&mut readings, Reading { container, name, rank, level, kind });
         }
+        self.levels.retain(|id, _| present.contains(id));
         SetupDiDestroyDeviceInfoList(set);
     }
     readings.sort_by(|a, b| (&a.name, a.container).cmp(&(&b.name, b.container)));
-    readings.into_iter().map(|r| (r.name, r.level, r.kind.unwrap_or("device"), "Connected")).collect()
+    Some(readings.into_iter().map(|r| (r.name, r.level, r.kind.unwrap_or("device"), "Connected")).collect())
+}
+
 }
 
 #[test]

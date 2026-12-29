@@ -92,17 +92,23 @@ fn monitor(hwnd: usize) {
     MONITOR.get_or_init(thread::current);
     let mut trend = Trend::default();
     let mut first_scan = true;
+    let mut bt = bt::Scanner::default();
+    let mut bluetooth = Vec::new();
+    let mut g2 = None;
 
     loop {
-        let requested = REFRESH.swap(false, Ordering::Acquire);
+        REFRESH.swap(false, Ordering::Acquire);
         let manual = MANUAL.swap(false, Ordering::AcqRel);
         let start = Instant::now();
         let mut rows = vec![];
         let mut headset = None;
+        let classic = unsafe { bt::classic_connections() };
         let mut standard = Vec::new();
         if let Ok(api) = hidapi::HidApi::new() {
-            standard = hid_battery::scan_api(&api);
-            if let Some((level, status)) = lemokey::g2_battery(&api) {
+            standard = hid_battery::scan_with_presence(&api, &classic);
+            if !api.device_list().any(|i| (i.vendor_id(), i.product_id()) == (0x362d, 0xd028)) { g2 = None; }
+            if let Some(reading) = lemokey::g2_battery(&api) { g2 = Some(reading); }
+            if let Some((level, status)) = g2 {
                 rows.push(("Lemokey G2".into(), status.into(), Some(level), "mouse"));
             }
             for i in api.device_list() {
@@ -120,18 +126,21 @@ fn monitor(hwnd: usize) {
         if let Some(ref device) = headset {
             let (status, level) = match device.as_ref().map(jbl) {
                 Some((Some(1), Some(p))) => (trend.status(p, false, start), Some(p)),
-                Some((Some(0), _)) => ("Not responding", None),
+                Some((Some(0), _)) => ("Disconnected", None),
                 _ => ("Not responding", None),
             };
             if level.is_none() {
                 trend = Trend::default();
             }
-            rows.insert(0, ("JBL Quantum 910".into(), status.into(), level, "headphones"));
+            if status != "Disconnected" {
+                rows.insert(0, ("JBL Quantum 910".into(), status.into(), level, "headphones"));
+            }
         }
         if headset.is_none() {
             trend = Trend::default();
         }
-        append_readings(&mut rows, bt::scan());
+        if let Some(readings) = bt.scan(&classic) { bluetooth = readings; }
+        append_readings(&mut rows, bluetooth.clone());
         append_readings(&mut rows, standard);
         let changed = {
             let mut data = DISCOVERED.lock().unwrap();
@@ -142,7 +151,7 @@ fn monitor(hwnd: usize) {
                 false
             }
         };
-        if changed || requested || manual || first_scan {
+        if changed || manual || first_scan {
             first_scan = false;
             unsafe {
                 PostMessageW(hwnd as _, WM_APP, manual as usize, 0);
@@ -195,7 +204,7 @@ fn duplicate_devices_and_sources() {
 fn connected_battery_scan() {
     let api = hidapi::HidApi::new().unwrap();
     let mut rows = vec![];
-    append_readings(&mut rows, bt::scan());
+    append_readings(&mut rows, bt::Scanner::default().scan(&unsafe { bt::classic_connections() }).unwrap_or_default());
     append_readings(&mut rows, hid_battery::scan_api(&api));
     println!("Standard battery readings: {rows:?}");
     for info in api.device_list() {
@@ -334,6 +343,8 @@ struct Ui {
     card_layout: Option<(bool, i32)>,
     reflow: Option<LayoutReflow>,
     star_animation: Option<(String, Instant)>,
+    scroll_target: i32,
+    scroll_max: i32,
     card_positions: std::collections::HashMap<String, CardPosition>,
     lock_animation: Option<(String, Instant)>,
     devices: device_order::Preferences,
@@ -931,6 +942,8 @@ impl Ui {
         block(d, x + 122, 92, 32, 25, 22, raised);
         txt(d, x + 122, 94, 32, 15, ac, &data.len().to_string(), true);
         if data.is_empty() {
+            self.scroll_max = 0;
+            self.scroll_target = 0;
             self.card_layout = None;
             self.reflow = None;
             self.card_positions.clear();
@@ -976,12 +989,13 @@ impl Ui {
         let nr = (data.len() as i32 + cols - 1) / cols;
         let max = (nr * (ch + gap) - gap - room).max(0);
         self.scroll = self.scroll.clamp(0, max);
-        if max > 0 {
-            txt(d, end - 151, 97, 151, 14, muted, "Scroll for more", true);
-        }
+        self.scroll_max = max;
+        self.scroll_target = self.scroll_target.clamp(0, max);
         let save = SaveDC(d);
         IntersectClipRect(d, 0, 136, w, h);
-        for i in 0..data.len() {
+        let first = (self.scroll / (ch + gap)) as usize * cols as usize;
+        let last = (((self.scroll + (h - 136).max(0)) / (ch + gap) + 1) * cols) as usize;
+        for i in first.min(data.len())..last.min(data.len()) {
             let slot_x = x + i as i32 % cols * (cw + gap);
             let slot_y = 138 + i as i32 / cols * (ch + gap) - self.scroll;
             let top = slot_y.max(136);
@@ -1000,24 +1014,27 @@ impl Ui {
             order.arrange(&mut arranged);
             Some(arranged)
         });
-        self.card_positions.retain(|name, _| data.iter().any(|row| &row.0 == name));
+
         for i in (0..data.len()).filter(|i| Some(*i) != held).chain(held) {
             let (name, msg, val, kind) = &data[i];
             let locked = self.devices.locked.contains(name);
             let slot_x = x + i as i32 % cols * (cw + gap);
             let slot_y = 138 + i as i32 / cols * (ch + gap) - self.scroll;
-            let mut destination = [slot_x, slot_y, cw, ch];
+            let mut destination = [slot_x, slot_y + self.scroll, cw, ch];
             if Some(i) == held {
                 let drag = drag.unwrap();
                 destination[0] += drag.pointer.0 - drag.origin.0 + drag.pickup_offset.0;
                 destination[1] += drag.pointer.1 - drag.origin.1 + self.scroll - drag.scroll + drag.pickup_offset.1;
             } else if let Some(slot) = preview.as_ref().and_then(|rows| rows.iter().position(|row| &row.0 == name)) {
                 destination[0] = x + slot as i32 % cols * (cw + gap);
-                destination[1] = 138 + slot as i32 / cols * (ch + gap) - self.scroll;
+                destination[1] = 138 + slot as i32 / cols * (ch + gap);
             }
-            let position = self.card_positions.entry(name.clone()).or_insert(CardPosition {
-                from: destination, to: destination, start: now,
-            });
+            if reflow.is_none() && drag.is_none() && !resized && (slot_y >= h || slot_y + ch <= 136)
+                && !self.card_positions.contains_key(name) { continue; }
+            if !self.card_positions.contains_key(name) {
+                self.card_positions.insert(name.clone(), CardPosition { from: destination, to: destination, start: now });
+            }
+            let position = self.card_positions.get_mut(name).unwrap();
             if Some(i) == held || (resized && reflow.is_none()) {
                 *position = CardPosition { from: destination, to: destination, start: now };
             } else if let Some(reflow) = reflow {
@@ -1034,6 +1051,7 @@ impl Ui {
                 }
             }
             let [mut u, mut y, cw, ch] = position.at(now);
+            y -= self.scroll;
             if let Some(drag) = drag.filter(|_| !locked && Some(i) != held) {
                 let beat = drag.start.elapsed().as_secs_f64() * 15. + i as f64 * 2.4;
                 u += (beat.sin() * 2.).round() as i32;
@@ -1214,6 +1232,7 @@ unsafe fn trash_pixels(d: HDC, center: (i32, i32), progress: f64, bg: u32, accen
 unsafe fn apply(h: HWND, s: Settings) {
     SetWindowPos(h, if s.pinned { HWND_TOPMOST } else { HWND_NOTOPMOST }, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     let colors = settings::active(s);
+    appicon::refresh(h, colors[6], colors[0]);
     let transition = UI.with(|v| {
         let mut a = v.borrow_mut();
         let changed = a.target.is_some() && a.target != Some(colors);
@@ -1232,6 +1251,11 @@ unsafe fn apply(h: HWND, s: Settings) {
     }
 }
 unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
+    static TASKBAR_BUTTON_CREATED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    if m >= 0xc000 && m == *TASKBAR_BUTTON_CREATED.get_or_init(|| RegisterWindowMessageW(windows_sys::w!("TaskbarButtonCreated"))) {
+        PostMessageW(h, REFRESH_WINDOW_ICON, 0, 0);
+        return 0;
+    }
     static TASKBAR_CREATED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     if m >= 0xc000 && m == *TASKBAR_CREATED.get_or_init(|| RegisterWindowMessageW(windows_sys::w!("TaskbarCreated"))) {
         tray::remove(h);
@@ -1314,7 +1338,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
             return DefWindowProcW(h, m, w, l);
         }
         REFRESH_WINDOW_ICON => {
-            let colors = UI.with(|v| v.borrow().colors());
+            let colors = UI.with(|v| settings::active(v.borrow().s));
             appicon::refresh(h, colors[6], colors[0]);
         }
         WM_TIMER if w == DEVICE_DRAG_TIMER => {
@@ -1338,8 +1362,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
         pacing::FRAME => {
             pacing::consumed();
             popup::frame();
-            let (more, update, trash_pending, trash_finished) = UI.with(|v| {
+            let (more, scrolling, update, trash_pending, trash_finished) = UI.with(|v| {
                 let mut a = v.borrow_mut();
+                let scrolling = a.scroll != a.scroll_target;
+                a.scroll = scroll_step(a.scroll, a.scroll_target);
                 if a.motion.phase(Instant::now()) >= 1. { a.drop_offset = None; }
                 let before = a.trashing.len();
                 a.trashing.retain(|(_, at)| at.elapsed() < ANIMATION_DURATION);
@@ -1356,25 +1382,26 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
                     a.fade = None;
                 }
                 let trash_pending = !a.trashing.is_empty();
-                (a.moving() || !done || trash_pending, update, trash_pending, finished)
+                (a.moving() || !done || trash_pending, scrolling, update, trash_pending, finished)
             });
             if trash_finished {
                 SendMessageW(h, WM_APP, 0, 0);
             }
             let device_drag = UI.with(|v| v.borrow().device_drag.is_some());
             let keep_animating = !device_drag && (trash_pending || popup::animating()
-                || more && (update.is_some() || IsIconic(h) == 0 || popup::visible() || UI.with(|v| v.borrow().s.tray)));
+                || (more || scrolling) && (update.is_some() || IsIconic(h) == 0 || popup::visible() || UI.with(|v| v.borrow().s.tray)));
             let main_frame = more || update.is_some();
             let was_moving = MAIN_MOVING.with(|v| v.replace(main_frame));
-            let redraw_main = main_frame || was_moving;
-            if redraw_main { popup::refresh(); }
+            let shared_frame = main_frame || was_moving;
+            let redraw_main = scrolling || shared_frame;
+            if shared_frame { popup::refresh(); }
             if let Some((colors, light, background_changed)) = update {
                 if background_changed {
                     window::title(h, !light, colors[0]);
                 }
-                appicon::update(h, colors[6], colors[0]);
+                // Taskbar colors are published immediately by apply().
             }
-            if redraw_main {
+            if shared_frame {
                 let (enabled, favorite, style, colors) = UI.with(|v| {
                     let a = v.borrow();
                     (a.s.tray, a.s.favorite, a.s.style, a.colors())
@@ -1418,6 +1445,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
                 rows.retain(|row| !ui.hidden.contains(&row.0)
                     || ui.trashing.iter().any(|(name, _)| name == &row.0));
                 ui.devices.arrange(&mut rows);
+                if !rows.iter().map(|r| &r.0).eq(ui.motion.current.iter().map(|r| &r.0)) {
+                    let names: std::collections::HashSet<_> = rows.iter().map(|r| &r.0).collect();
+                    ui.card_positions.retain(|name, _| names.contains(name));
+                }
                 let old_favorite = ui.s.favorite;
                 ui.s.favorite = ui.devices.favorite.as_ref()
                     .and_then(|name| rows.iter().position(|row| &row.0 == name && !ui.hidden.contains(name)))
@@ -1447,9 +1478,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
         WM_MOUSEWHEEL => {
             UI.with(|v| {
                 let mut a = v.borrow_mut();
-                a.scroll -= (w as i32 >> 16) / 2;
+                if !a.menu {
+                    a.scroll_target = (a.scroll_target - (w as i32 >> 16) / 2).clamp(0, a.scroll_max);
+                }
             });
-            InvalidateRect(h, null(), 0);
+            pacing::wake();
         }
         WM_CHAR if UI.with(|v| v.borrow().picker.is_some()) => {
             let saved = UI.with(|v| {
@@ -1577,7 +1610,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
                         order.insert(0, name.clone());
                         next.order = order;
                         next.favorite = Some(name);
-                        ui.scroll = 0;
+                        ui.scroll = 0; ui.scroll_target = 0;
                     }
                     ui.save_devices(next)?;
                     if let Some(name) = latch { ui.lock_animation = Some((name, Instant::now())); }
@@ -2031,6 +2064,49 @@ fn drag_window_messages_pick_up_move_and_release() {
         UnregisterClassW(class, instance);
     }
 }
+fn scroll_step(current: i32, target: i32) -> i32 {
+    let remaining = target - current;
+    current + remaining.signum() * ((remaining.abs() + 2) / 3)
+}
+
+#[test]
+fn scrolling_keeps_card_targets_and_settings_hitbox() {
+    let mut ui = Ui::default();
+    ui.motion.current = (0..60).map(|i| (format!("Device {i}"), "Connected".to_owned(), Some(50), "device")).collect();
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        assert!(!dc.is_null());
+        let render = |ui: &mut Ui| surface::paint_resize(dc, 750, 480, 750, 480, |d| ui.draw(d, 750, 480));
+        render(&mut ui);
+        assert!(ui.scroll_max > 0);
+        let before = ui.card_positions["Device 0"].to;
+        let settings = ui.hits.iter().find(|(_, id)| *id == 1).unwrap().0;
+        ui.scroll = 55;
+        ui.scroll_target = 55;
+        render(&mut ui);
+        assert_eq!(ui.card_positions["Device 0"].to, before);
+        let after = ui.hits.iter().find(|(_, id)| *id == 1).unwrap().0;
+        assert_eq!([settings.left,settings.top,settings.right,settings.bottom],
+                   [after.left,after.top,after.right,after.bottom]);
+        surface::finish_resize();
+        DeleteDC(dc);
+    }
+}
+
+#[test]
+fn scrolling_eases_to_target_without_overshoot() {
+    for target in [0, 60, 1200] {
+        let mut position = 300;
+        for _ in 0..30 {
+            let next = scroll_step(position, target);
+            assert!((next - target).abs() <= (position - target).abs());
+            position = next;
+        }
+        assert_eq!(position, target);
+    }
+
+}
+
 fn main() {
     unsafe { window::run(Some(proc), monitor) }
 }

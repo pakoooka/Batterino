@@ -1,12 +1,13 @@
 //! Read only battery values declared in a standard HID feature descriptor.
 use std::{cell::RefCell, collections::{HashMap, HashSet}, ptr::{null, null_mut}, time::{Duration, Instant}};
 use windows_sys::Win32::{
-    Devices::HumanInterfaceDevice::*,
+    Devices::{HumanInterfaceDevice::*, DeviceAndDriverInstallation::*, Properties::*},
     Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE},
     Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING},
 };
 
 thread_local! {
+    static LAST: RefCell<HashMap<String, super::Reading>> = RefCell::new(HashMap::new());
     static UNSUPPORTED: RefCell<HashMap<String, Instant>> = RefCell::new(HashMap::new());
 }
 
@@ -118,15 +119,38 @@ fn controller_battery(pid: u16, report: &[u8]) -> Option<(u8, &'static str)> {
 }
 
 
+#[cfg(test)]
 pub fn scan_api(api: &hidapi::HidApi) -> Vec<super::Reading> {
+    scan_with_presence(api, &unsafe { super::bt::classic_connections() })
+}
+
+unsafe fn interface_connected(path: &str, classic: &HashMap<u64, bool>) -> bool {
+    let path: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    let mut id = [0u16; 512];
+    let mut ty = 0;
+    let mut bytes = (id.len() * 2) as u32;
+    if CM_Get_Device_Interface_PropertyW(path.as_ptr(), &DEVPKEY_Device_InstanceId, &mut ty,
+        id.as_mut_ptr().cast(), &mut bytes, 0) != CR_SUCCESS || ty != DEVPROP_TYPE_STRING {
+        return true;
+    }
+    let mut node = 0;
+    if CM_Locate_DevNodeW(&mut node, id.as_mut_ptr(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS { return false; }
+    super::bt::connected(node, classic)
+}
+
+pub fn scan_with_presence(api: &hidapi::HidApi, classic: &HashMap<u64, bool>) -> Vec<super::Reading> {
     let now = Instant::now();
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
-    UNSUPPORTED.with(|cache| {
+    LAST.with(|last| UNSUPPORTED.with(|cache| {
+        let mut last = last.borrow_mut();
+        let mut present = HashSet::new();
         let mut cache = cache.borrow_mut();
         cache.retain(|_, time| now.duration_since(*time) < Duration::from_secs(60));
         for info in api.device_list() {
             let Ok(path) = info.path().to_str() else { continue };
+            if !unsafe { interface_connected(path, classic) } { continue; }
+            present.insert(path);
             let model = super::peripheral::model(info.vendor_id(), info.product_id());
             let name = info.product_string().map(str::trim).filter(|s| !s.is_empty())
                 .or_else(|| model.map(|m| m.0)).unwrap_or("HID device");
@@ -138,26 +162,31 @@ pub fn scan_api(api: &hidapi::HidApi) -> Vec<super::Reading> {
                 if let Ok(len) = info.open_device(api).and_then(|d| d.read_timeout(&mut packet, 40)) {
                     if let Some((level, status)) = controller_battery(info.product_id(), &packet[..len]) {
                         seen.insert(identity);
-                        rows.push((name.to_owned(), level, "controller", status));
+                        let row = (name.to_owned(), level, "controller", status);
+                        last.insert(path.to_owned(), row.clone());
+                        rows.push(row);
                         continue;
                     }
                 }
             }
-            if cache.contains_key(path) { continue; }
-            match read(path) {
+            match if cache.contains_key(path) { Ok(None) } else { read(path) } {
                 Ok(Some(level)) => {
                     seen.insert(identity);
                     let kind = model.map(|m| m.1)
                         .or_else(|| super::peripheral::by_name(name))
                         .or_else(|| super::peripheral::usage(info.usage_page(), info.usage()))
                         .unwrap_or("device");
-                    rows.push((name.to_owned(), level, kind, "Connected"));
+                    let row = (name.to_owned(), level, kind, "Connected");
+                    last.insert(path.to_owned(), row.clone());
+                    rows.push(row);
                 }
-                Ok(None) => {}
-                Err(()) => { cache.insert(path.to_owned(), now); }
+                Ok(None) => { if let Some(row) = last.get(path) { seen.insert(identity); rows.push(row.clone()); } }
+                Err(()) => { cache.insert(path.to_owned(), now); if let Some(row) = last.get(path) { seen.insert(identity); rows.push(row.clone()); } }
             }
         }
-    });
+        last.retain(|path, _| present.contains(path.as_str()));
+        cache.retain(|path, _| present.contains(path.as_str()));
+    }));
     rows
 }
 
