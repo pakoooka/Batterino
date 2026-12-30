@@ -106,7 +106,7 @@ fn monitor(hwnd: usize) {
         let mut standard = Vec::new();
         if let Ok(api) = hidapi::HidApi::new() {
             standard = hid_battery::scan_with_presence(&api, &classic);
-            if !api.device_list().any(|i| (i.vendor_id(), i.product_id()) == (0x362d, 0xd028)) { g2 = None; }
+            if !lemokey::g2_present(&api) { g2 = None; }
             if let Some(reading) = lemokey::g2_battery(&api) { g2 = Some(reading); }
             if let Some((level, status)) = g2 {
                 rows.push(("Lemokey G2".into(), status.into(), Some(level), "mouse"));
@@ -1200,7 +1200,7 @@ impl Ui {
                     d,
                     cx - bw / 2,
                     by,
-                    (bw as f64 * meter::visible_level(p, 2) / 100.).round() as i32,
+                    meter::bar_width(bw, p),
                     10,
                     10,
                     c,
@@ -2108,5 +2108,55 @@ fn scrolling_eases_to_target_without_overshoot() {
 }
 
 fn main() {
-    unsafe { window::run(Some(proc), monitor) }
+    unsafe {
+        // The login launcher and a manual launch must share one tray owner.
+        match Instance::acquire(windows_sys::w!("Local\\Batterino.Dashboard.996eb9eb-89e2-4593-b2b9-b57c7be590e6")) {
+            Ok(Some(_instance)) => window::run(Some(proc), monitor),
+            Ok(None) => {
+                if !std::env::args_os().any(|arg| arg == "--background") {
+                    let h = FindWindowW(windows_sys::w!("Batterino"), windows_sys::w!("Batterino"));
+                    if !h.is_null() {
+                        ShowWindowAsync(h, if IsIconic(h) != 0 { SW_RESTORE } else { SW_SHOW });
+                        SetForegroundWindow(h);
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("Could not acquire the Batterino instance lock: {error}");
+            }
+        }
+    }
+}
+
+struct Instance(HANDLE);
+
+impl Instance {
+    unsafe fn acquire(name: windows_sys::core::PCWSTR) -> std::io::Result<Option<Self>> {
+        use windows_sys::Win32::System::Threading::CreateMutexW;
+        let handle = CreateMutexW(null(), 0, name);
+        let status = GetLastError();
+        if handle.is_null() {
+            return Err(std::io::Error::from_raw_os_error(status as i32));
+        }
+        let guard = Self(handle);
+        if status == ERROR_ALREADY_EXISTS { Ok(None) } else { Ok(Some(guard)) }
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0); }
+    }
+}
+
+#[test]
+fn only_one_tray_owner_can_start_and_the_lock_is_released() {
+    let name: Vec<u16> = format!("Local\\Batterino.Test.{}", std::process::id())
+        .encode_utf16().chain([0]).collect();
+    unsafe {
+        let first = Instance::acquire(name.as_ptr()).unwrap().unwrap();
+        assert!(Instance::acquire(name.as_ptr()).unwrap().is_none());
+        drop(first);
+        assert!(Instance::acquire(name.as_ptr()).unwrap().is_some());
+    }
 }

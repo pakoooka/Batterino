@@ -90,3 +90,7 @@ The generator has a separate [Cargo manifest](tools/brand-assets/Cargo.toml), [l
 | zlib-rs | 0.6.10 | zlib |
 
 Every third-party package/version in the generator lockfile has a corresponding notice directory. The supplied permissive license terms are compatible with GPLv3; retain the applicable notices when distributing the generator. This checks the submitted notice files and lockfile, not independently downloaded crate archives.
+
+### Lemokey G2 charging cable
+
+Direct Windows enumeration with both paths connected identified the wired mouse as 362D:D035 and the Ultra-Link receiver as 362D:D028. Both expose interface 4, usage FFC1:0001. The receiver did not return a battery reading while the cable was attached. Querying the wired interface first with the existing B3 06 request returned 99% and Charging. After removing the cable with the receiver still attached, the same reader returned 100% and On battery. These are reported values from the connected device. The two paths map to one Lemokey G2 row.

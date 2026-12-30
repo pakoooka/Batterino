@@ -407,7 +407,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
                         super::digits::number(d, x+g.card_w-40, y+20, 36, 20, fg, from, *p, phase);
                         let bw = g.card_w-28;
                         super::block(d, x+14, y+46, bw, 10, 10, track);
-                        super::block(d, x+14, y+46, (bw as f64 * super::meter::visible_level(level, 2) / 100.).round() as i32, 10, 10, ac);
+                        super::block(d, x+14, y+46, super::meter::bar_width(bw, level), 10, 10, ac);
                     } else {
                         let cx = x + g.card_w/2;
                         super::meter::ring_with_ticks(d, cx, y+63, 47, level, ac, track, style, card, 100);

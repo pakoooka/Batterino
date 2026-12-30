@@ -65,7 +65,7 @@ unsafe fn meter_icon(percent: Option<u8>, visual: Option<u8>, style: usize, colo
     let fill = pixel(colors[6]);
     let tile = pixel(colors[1]);
     let track = pixel(colors[8]);
-    let level = super::meter::visible_level(visual.unwrap_or(0) as f64, style);
+    let level = visual.unwrap_or(0).min(100);
     let mut palette = [0xff000000 | track; 256];
     palette[..level as usize].fill(0xff000000 | fill);
     palette[TILE as usize] = 0xff000000 | tile;

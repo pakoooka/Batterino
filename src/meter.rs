@@ -6,18 +6,49 @@ fn pixel(c: u32) -> u32 {
     (c & 255) << 16 | (c & 0xff00) | ((c >> 16) & 255)
 }
 
-// Keep a small visible gap between rounded ends until the battery is full.
-pub fn visible_level(p: f64, style: usize) -> f64 {
-    let p = p.clamp(0., 100.);
-    if p < 100. && style != 1 { p.min(96.) } else { p }
+/// Near full, preserve distinct final bar steps even when a percentage is
+/// narrower than one logical pixel.
+pub fn bar_width(width: i32, percent: f64) -> i32 {
+    if width <= 0 { return 0; }
+    let missing = 100. - percent.clamp(0., 100.);
+    let gap = (width as f64 * missing / 100.).round() as i32;
+    (width - gap.max(missing.ceil().min(3.) as i32)).max(0)
+}
+
+// Move the cap centers apart near full charge so the ends stay round.
+fn ring_inset(radius: f64, half: f64, sweep: f64) -> f64 {
+    if sweep <= TAU / 2. || sweep >= TAU {
+        return 0.;
+    }
+    let half_gap = (TAU - sweep) / 2.;
+    let chord_half = radius * half_gap.sin();
+    let visible_half_gap = chord_half * 0.8 / (1. + chord_half / half);
+    (((half + visible_half_gap) / radius).asin() - half_gap).max(0.)
 }
 
 #[test]
-fn incomplete_meters_keep_a_gap() {
-    assert_eq!(visible_level(99., 0), 96.);
-    assert_eq!(visible_level(99., 2), 96.);
-    assert_eq!(visible_level(100., 0), 100.);
-    assert_eq!(visible_level(99., 1), 99.);
+fn near_full_bar_steps_remain_distinct_at_each_display_width() {
+    for width in [24, 68, 96, 164, 430] {
+        assert_eq!(bar_width(width, 0.), 0);
+        assert!(bar_width(width, 98.) < bar_width(width, 99.));
+        assert!(bar_width(width, 99.) < bar_width(width, 100.));
+        assert_eq!(bar_width(width, 100.), width);
+    }
+}
+
+#[test]
+fn ring_caps_cannot_close_the_last_percent() {
+    for radius in [14., 47., 120., 300.] {
+        let half = radius / 16.;
+        let gap = |percent: f64| {
+            let sweep = TAU * percent / 100.;
+            let half_gap = (TAU - sweep) / 2.;
+            2. * (radius * (half_gap + ring_inset(radius, half, sweep)).sin() - half)
+        };
+        assert!(gap(98.) > gap(99.));
+        assert!(gap(99.) > 0.);
+        assert_eq!(ring_inset(radius, half, TAU), 0.);
+    }
 }
 
 #[inline]
@@ -76,14 +107,18 @@ pub unsafe fn ring_with_ticks(
     let side = extent * 2;
     let (base, rail, ink) = (pixel(bg), pixel(track), pixel(c));
     let mut pixels = vec![base; side as usize * side as usize];
-    let pct = visible_level(p, style);
-    let (sin, cos) = (TAU * pct / 100.0).sin_cos();
+    let pct = p.clamp(0., 100.);
     let ticks = style == 1;
     let half = if ticks {
         (radius / 56.0).max(0.55)
     } else {
         thick / 2.0
     };
+    let sweep = TAU * pct / 100.;
+    let inset = if ticks { 0. } else { ring_inset(radius, half, sweep) };
+    let (start_sin, start_cos) = inset.sin_cos();
+    let (end_sin, end_cos) = (sweep - inset).sin_cos();
+    let wide_sweep = sweep - 2. * inset > TAU / 2.;
     let inner = if ticks { radius - thick } else { radius };
     let low = (inner - half - 1.0).max(0.0).powi(2);
     let high = (radius + half + 1.0).powi(2);
@@ -113,21 +148,22 @@ pub unsafe fn ring_with_ticks(
                 if cover <= 0.0 {
                     continue;
                 }
-                // Clockwise from twelve o'clock. Outside the sweep, take the
-                // distance to the closer endpoint to form a round cap.
-                let before_end = u * cos <= v * sin;
-                let filled = if pct <= 50.0 {
-                    u >= 0.0 && before_end
+                let after_start = u * start_cos >= v * start_sin;
+                let before_end = u * end_cos <= v * end_sin;
+                let filled = if wide_sweep {
+                    after_start || before_end
                 } else {
-                    u >= 0.0 || before_end
+                    after_start && before_end
                 };
                 let shade = if pct <= 0.0 {
                     rail
                 } else if filled || pct >= 100.0 {
                     ink
                 } else {
-                    let start = u * u + (v - radius).powi(2);
-                    let end = (u - radius * sin).powi(2) + (v - radius * cos).powi(2);
+                    let start = (u - radius * start_sin).powi(2)
+                        + (v - radius * start_cos).powi(2);
+                    let end = (u - radius * end_sin).powi(2)
+                        + (v - radius * end_cos).powi(2);
                     blend(rail, ink, half + 0.5 - start.min(end).sqrt())
                 };
                 *out = blend(base, shade, cover);

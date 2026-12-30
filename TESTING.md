@@ -44,3 +44,26 @@ The following Windows results were reported by the supplied release candidate bu
 - Automated checks cover scroll targets and the Settings hitbox, cached battery removal and reconnect, and Win32 icon handles across palette changes.
 - Manual Bluetooth and USB hotplug, receiver radio loss, smoothness under a large live device list, and Explorer taskbar/tray appearance still need validation. Windows can only identify a receiver's peripheral as disconnected when a source exposes its link state. An unanswered battery request does not prove a disconnect.
 - The restored controller and earbud drawings are included per the project owner's confirmation of ownership or redistribution permission. See THIRD_PARTY.md.
+
+## Charging and tray follow-up
+
+44 app tests passed and 2 live tests were excluded from the automated run. 17 installer tests passed on the serial run, including embedded app equality. The earlier parallel installer run hit a Windows file-sharing error during test directory cleanup. Both final binaries built. The G2 reader passed separate live checks with USB charging (99%) and after removing the cable (100%, on battery). Two isolated background process launches verified the second copy exits while the first stays running. The original duplicate was not reproduced during a visual Explorer test.
+
+## Near-full meter follow-up
+
+45 automated app tests and 17 installer tests passed. Two hardware tests were excluded from the automated run. Both executables built. Tests check that the final bar steps stay distinct across widths and that ring caps cannot close the remaining gap at 98% or 99%. The device-independent single-instance guard and the previously verified wired/wireless G2 reader are included.
+
+## Rounded ring follow-up
+
+45 automated app tests and 17 installer tests passed. Two hardware tests were excluded from the automated run. Both executables built. Tests check that 98% and 99% have distinct gaps and 100% draws a full ring. The 98%, 99% and 100% preview was rendered using the Windows meter renderer.
+
+## v0.1.2 release candidate
+
+The Windows build and test results below were reported by the supplied Codex release candidate. Repository integration independently verified all three release-asset checksums and all 1,217 vendored file hashes, but did not rerun Windows tests.
+
+- Built the Windows x64 app and installer offline from the vendored source with the lockfile enforced. Windows FileVersion and ProductVersion are 0.1.2 on both binaries.
+- Passed 45 app tests and all 17 standard installer tests. Two live hardware tests were excluded. The Rust asset generator also compiled successfully and has no built-in tests.
+- Passed a separate Windows upgrade test with the v0.1.1 release binaries installed in a disposable profile. The test ran the real v0.1.2 installer logic with registry writes redirected to a temporary key. It verified the installed app matched the release payload, the uninstaller was replaced, and Installed apps registration changed to 0.1.2.
+- Verified byte-for-byte preservation of settings.ini, hidden.txt, device-order.txt, and window.ini with Start at login both off and on. The corresponding startup registry value was preserved in both cases. The running installation was untouched.
+- Verified 1,217 vendored file hashes and scanned both executables for the local username and profile path.
+- The interactive installer, physical device behavior, and Explorer tray behavior were not retested for v0.1.2. The executables are unsigned. See THIRD_PARTY.md for artwork documentation and remaining JBL provenance items.
